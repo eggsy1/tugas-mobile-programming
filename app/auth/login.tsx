@@ -15,7 +15,10 @@ import {
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import { auth } from "../../src/config/firebase";
 import { login } from "../../src/service/auth";
+import { updateDataById } from "../../src/service/database";
+import { registerForPushNotificationsAsync } from "../../src/service/notification";
 
 const SESSION_KEY = "auth.session.email";
 
@@ -50,6 +53,19 @@ export default function LoginScreen() {
     try {
       await login(normalizedEmail, password);
       await AsyncStorage.setItem(SESSION_KEY, normalizedEmail);
+
+      try {
+        const token = await registerForPushNotificationsAsync();
+        if (token && auth.currentUser) {
+          await updateDataById("user", auth.currentUser.uid, {
+            pushToken: token,
+            lastLogin: new Date().toISOString(),
+          });
+        }
+      } catch (notifError) {
+        console.log(notifError);
+      }
+
       router.replace("/(tabs)");
     } catch (error: any) {
       Alert.alert(
@@ -107,6 +123,7 @@ export default function LoginScreen() {
               <TextInput
                 value={password}
                 onChangeText={setPassword}
+                autoCapitalize="none"
                 secureTextEntry
                 placeholder="••••••••"
                 style={styles.input}
@@ -161,13 +178,13 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: "center",
-    marginBottom: 50,
+    marginBottom: 40,
     backgroundColor: "transparent",
   },
   logo: {
-    width: 140,
-    height: 140,
-    marginBottom: 10,
+    width: 120,
+    height: 120,
+    marginBottom: 15,
   },
   solidarityForever: {
     fontSize: 12,

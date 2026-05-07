@@ -6,64 +6,105 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
   Image,
   Pressable,
   ScrollView,
   StyleSheet,
+  View,
 } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import { subscribeToCollection } from "@/src/service/database";
+import * as Notifications from "expo-notifications";
 
-const { width } = Dimensions.get("window");
 const SESSION_KEY = "auth.session.email";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 export default function HomeScreen() {
   const router = useRouter();
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<any[]>([]);
 
   useEffect(() => {
-    const fetchUserData = async () => {
+    let isMounted = true;
+
+    const setupNotifications = async (username: string) => {
+      const { status } = await Notifications.requestPermissionsAsync();
+      if (status === "granted") {
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title: "SOLIDARITY FOREVER! ✊",
+            body: `Selamat datang di Portal, Rekan ${username}!`,
+          },
+          trigger: null,
+        });
+      }
+    };
+
+    const fetchData = async () => {
       try {
         const user = auth.currentUser;
-        if (user) {
-          const docRef = doc(db, "user", user.uid);
-          const docSnap = await getDoc(docRef);
-          if (docSnap.exists()) {
-            setUserData(docSnap.data());
-          }
+        if (!user) {
+          router.replace("/auth/login");
+          return;
+        }
+
+        const docRef = doc(db, "user", user.uid);
+        const docSnap = await getDoc(docRef);
+
+        if (isMounted && docSnap.exists()) {
+          const data = docSnap.data();
+          setUserData(data);
+          setupNotifications(data.username || "Informatika");
         }
       } catch (error) {
         console.error("Gagal ambil data profil:", error);
       } finally {
-        setLoading(false);
+        if (isMounted) setLoading(false);
       }
     };
-    fetchUserData();
+
+    fetchData();
+
+    const unsubscribe = subscribeToCollection("events", (data: any) => {
+      if (isMounted) setItems(data);
+    });
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
   }, []);
 
   const handleLogout = async () => {
     try {
-      await AsyncStorage.clear();
+      await AsyncStorage.removeItem(SESSION_KEY);
       await auth.signOut();
       router.replace("/auth/login");
-      console.log("Sesi dibersihkan total");
     } catch (error) {
       Alert.alert("Error", "Gagal Logout");
     }
   };
 
+  // Filter untuk memastikan hanya 6 acara yang terhitung (Upcoming, Progress, Done)
+  const activeEventsCount = items.filter((item) =>
+    ["upcoming", "progress", "done"].includes(item.status?.toLowerCase()),
+  ).length;
+
   if (loading) {
     return (
       <ThemedView style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#ff0000" />
-        <ThemedText
-          style={{ marginTop: 12, color: "#ff0000", fontWeight: "700" }}
-        >
-          SYNCING SYSTEM...
-        </ThemedText>
+        <ThemedText style={styles.loadingText}>SYNCING SYSTEM...</ThemedText>
       </ThemedView>
     );
   }
@@ -74,7 +115,6 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header Section ala HIMATIF */}
         <ThemedView style={styles.header}>
           <ThemedView style={styles.avatarContainer}>
             <ThemedView style={styles.avatarPlaceholder}>
@@ -100,7 +140,6 @@ export default function HomeScreen() {
           </ThemedView>
         </ThemedView>
 
-        {/* Dashboard Overview */}
         <ThemedView style={styles.content}>
           <ThemedView style={styles.sectionHeader}>
             <ThemedText style={styles.sectionTitle}>
@@ -111,41 +150,81 @@ export default function HomeScreen() {
             </ThemedText>
           </ThemedView>
 
-          {/* Main Card - Desain Lebih Tegas */}
-          <ThemedView style={styles.card}>
+          <ThemedView style={styles.weatherCard}>
+            <View style={styles.weatherTextSide}>
+              <ThemedText style={styles.cityName}>BANDUNG</ThemedText>
+              <View style={styles.tempWrapper}>
+                <ThemedText style={styles.tempText}>30</ThemedText>
+                <ThemedText style={styles.degreeSymbol}>°C</ThemedText>
+              </View>
+              <ThemedText style={styles.weatherDesc}>BROKEN CLOUDS</ThemedText>
+            </View>
+            <View style={styles.weatherIconSide}>
+              <ThemedText style={{ fontSize: 44 }}>☁️</ThemedText>
+            </View>
+          </ThemedView>
+
+          <Pressable
+            onPress={() => router.push("/jadwal")}
+            style={({ pressed }) => [
+              styles.card,
+              { marginTop: 10 },
+              pressed && { opacity: 0.8, transform: [{ scale: 0.98 }] },
+            ]}
+          >
             <ThemedView style={styles.cardRow}>
               <ThemedView style={{ backgroundColor: "transparent" }}>
-                <ThemedText style={styles.cardLabel}>System Access</ThemedText>
-                <ThemedView style={styles.badgeActive}>
-                  <ThemedText style={styles.badgeText}>
-                    Verified Member
-                  </ThemedText>
-                </ThemedView>
-              </ThemedView>
-              <ThemedView style={styles.cardInfoRight}>
-                <ThemedText style={styles.cardLabel}>HIMATIF ID</ThemedText>
                 <ThemedText style={styles.cardValue}>
-                  {userData?.uid?.substring(0, 8).toUpperCase() || "STMIK-BDG"}
+                  📅 Jadwal Acara
+                </ThemedText>
+                <ThemedText style={styles.cardLabel}>
+                  Klik untuk detail acara
+                </ThemedText>
+              </ThemedView>
+              <ThemedView style={styles.badgeActive}>
+                <ThemedText style={styles.badgeText}>
+                  {activeEventsCount} Acara
                 </ThemedText>
               </ThemedView>
             </ThemedView>
+          </Pressable>
 
-            <ThemedView style={styles.divider} />
-
+          <ThemedView style={[styles.card, { marginTop: 16 }]}>
             <ThemedView style={styles.statsRow}>
               <ThemedView style={styles.statBox}>
-                <ThemedText style={styles.statNumber}>12</ThemedText>
-                <ThemedText style={styles.statLabel}>Repositories</ThemedText>
+                <ThemedText style={styles.statNumber}>Active</ThemedText>
+                <ThemedText style={styles.statLabel}>Status</ThemedText>
               </ThemedView>
               <ThemedView style={styles.statDivider} />
               <ThemedView style={styles.statBox}>
-                <ThemedText style={styles.statNumber}>Online</ThemedText>
-                <ThemedText style={styles.statLabel}>Status</ThemedText>
+                <ThemedText style={styles.statNumber}>
+                  {userData?.uid?.substring(0, 5).toUpperCase() || "ID"}
+                </ThemedText>
+                <ThemedText style={styles.statLabel}>Node ID</ThemedText>
               </ThemedView>
             </ThemedView>
           </ThemedView>
 
-          {/* Placeholder Module Card */}
+          <Pressable
+            onPress={async () => {
+              await Notifications.scheduleNotificationAsync({
+                content: {
+                  title: "HIMATIF NOTIFICATION 📡",
+                  body: "Sistem koordinasi berhasil diuji coba!",
+                },
+                trigger: null,
+              });
+            }}
+            style={({ pressed }) => [
+              styles.testNotifBtn,
+              pressed && { opacity: 0.7 },
+            ]}
+          >
+            <ThemedText style={styles.testNotifText}>
+              CEK SINYAL NOTIFIKASI
+            </ThemedText>
+          </Pressable>
+
           <ThemedView style={styles.placeholderCard}>
             <Image
               source={require("../../assets/images/logo-himatif.png")}
@@ -153,13 +232,12 @@ export default function HomeScreen() {
               resizeMode="contain"
             />
             <ThemedText style={styles.placeholderText}>
-              Modul Informatika sedang dikembangkan. Pantau instruksi
-              selanjutnya dari pengurus HIMATIF.
+              Portal ini digunakan untuk koordinasi internal Informatika STMIK
+              "AMIKBANDUNG".
             </ThemedText>
           </ThemedView>
         </ThemedView>
 
-        {/* Logout Button - Menyesuaikan Warna Merah HIMATIF */}
         <Pressable
           onPress={handleLogout}
           style={({ pressed }) => [
@@ -175,21 +253,15 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#000000",
-  },
+  container: { flex: 1, backgroundColor: "#000000" },
   loadingContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "#000000",
   },
-  scrollContent: {
-    padding: 24,
-    paddingTop: 70,
-    paddingBottom: 60,
-  },
+  loadingText: { marginTop: 12, color: "#ff0000", fontWeight: "700" },
+  scrollContent: { padding: 24, paddingTop: 70, paddingBottom: 60 },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -197,25 +269,18 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
     gap: 18,
   },
-  avatarContainer: {
-    position: "relative",
-    backgroundColor: "transparent",
-  },
+  avatarContainer: { position: "relative", backgroundColor: "transparent" },
   avatarPlaceholder: {
     width: 72,
     height: 72,
-    borderRadius: 18,
+    borderRadius: 22,
     backgroundColor: "#ff0000",
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 2,
     borderColor: "#ffffff",
   },
-  avatarText: {
-    fontSize: 32,
-    color: "#fff",
-    fontWeight: "bold",
-  },
+  avatarText: { fontSize: 32, color: "#fff", fontWeight: "bold" },
   onlineBadge: {
     position: "absolute",
     bottom: -2,
@@ -227,62 +292,74 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: "#000000",
   },
-  headerTextContent: {
-    backgroundColor: "transparent",
-    flex: 1,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: "900",
-    color: "#ffffff",
-    letterSpacing: 0.5,
-  },
+  headerTextContent: { backgroundColor: "transparent", flex: 1 },
+  title: { fontSize: 24, fontWeight: "900", color: "#ffffff" },
   statusRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "transparent",
     marginTop: 4,
   },
-  subtitle: {
-    fontSize: 12,
-    color: "#a1a1aa",
-  },
+  subtitle: { fontSize: 12, color: "#a1a1aa" },
   roleBadge: {
     backgroundColor: "#ff0000",
     paddingHorizontal: 6,
-    paddingVertical: 2,
     borderRadius: 4,
   },
-  roleBadgeText: {
-    color: "#fff",
-    fontSize: 10,
-    fontWeight: "800",
-    textTransform: "uppercase",
-  },
-  content: {
-    backgroundColor: "transparent",
-    marginBottom: 40,
-  },
+  roleBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  content: { backgroundColor: "transparent", marginBottom: 40 },
   sectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
     marginBottom: 16,
-    backgroundColor: "transparent",
   },
   sectionTitle: {
     fontSize: 12,
     fontWeight: "800",
     color: "#ffffff",
-    textTransform: "uppercase",
     letterSpacing: 1.5,
   },
-  solidarityForever: {
-    fontSize: 10,
+  solidarityForever: { fontSize: 10, color: "#ff0000", fontWeight: "bold" },
+  weatherCard: {
+    backgroundColor: "#09090b",
+    borderRadius: 24,
+    padding: 24,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#1f1f22",
+    marginBottom: 16,
+  },
+  weatherTextSide: { backgroundColor: "transparent" },
+  cityName: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#71717a",
+    letterSpacing: 2,
+  },
+  tempWrapper: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    marginVertical: 2,
+  },
+  tempText: {
+    fontSize: 60,
+    fontWeight: "900",
+    color: "#ffffff",
+    lineHeight: 65,
+  },
+  degreeSymbol: {
+    fontSize: 22,
+    fontWeight: "700",
     color: "#ff0000",
-    fontWeight: "bold",
-    fontStyle: "italic",
+    marginTop: 6,
+  },
+  weatherDesc: { fontSize: 11, fontWeight: "800", color: "#ff0000" },
+  weatherIconSide: {
+    backgroundColor: "rgba(255,255,255,0.03)",
+    padding: 12,
+    borderRadius: 50,
   },
   card: {
     backgroundColor: "#09090b",
@@ -295,54 +372,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "transparent",
   },
-  cardInfoRight: {
-    backgroundColor: "transparent",
-    alignItems: "flex-end",
-  },
-  divider: {
-    height: 1,
-    backgroundColor: "#27272a",
-    marginVertical: 20,
-  },
-  statsRow: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    alignItems: "center",
-    backgroundColor: "transparent",
-  },
-  statDivider: {
-    width: 1,
-    height: 30,
-    backgroundColor: "#27272a",
-  },
-  statBox: {
-    alignItems: "center",
-    backgroundColor: "transparent",
-  },
-  statNumber: {
-    color: "#ffffff",
-    fontSize: 20,
-    fontWeight: "800",
-  },
-  statLabel: {
-    color: "#71717a",
-    fontSize: 11,
-    marginTop: 2,
-    textTransform: "uppercase",
-  },
-  cardLabel: {
-    color: "#71717a",
-    fontSize: 11,
-    marginBottom: 6,
-    textTransform: "uppercase",
-  },
-  cardValue: {
-    color: "#ffffff",
-    fontWeight: "700",
-    fontSize: 15,
-  },
+  cardLabel: { color: "#71717a", fontSize: 11, marginTop: 4 },
+  cardValue: { color: "#ffffff", fontWeight: "700", fontSize: 16 },
   badgeActive: {
     backgroundColor: "rgba(255, 0, 0, 0.1)",
     paddingHorizontal: 12,
@@ -351,12 +383,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#ff0000",
   },
-  badgeText: {
-    color: "#ff0000",
-    fontSize: 10,
-    fontWeight: "800",
-    textTransform: "uppercase",
+  badgeText: { color: "#ff0000", fontSize: 10, fontWeight: "800" },
+  statsRow: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "center",
   },
+  statDivider: { width: 1, height: 30, backgroundColor: "#27272a" },
+  statBox: { alignItems: "center" },
+  statNumber: { color: "#ffffff", fontSize: 18, fontWeight: "800" },
+  statLabel: { color: "#71717a", fontSize: 11, marginTop: 2 },
+  testNotifBtn: {
+    marginTop: 16,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#27272a",
+    alignItems: "center",
+  },
+  testNotifText: { color: "#71717a", fontSize: 10, fontWeight: "bold" },
   placeholderCard: {
     marginTop: 24,
     padding: 30,
@@ -364,16 +409,9 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     borderWidth: 1,
     borderColor: "#27272a",
-    backgroundColor: "transparent",
     alignItems: "center",
-    overflow: "hidden",
   },
-  logoWatermark: {
-    width: 60,
-    height: 60,
-    opacity: 0.2,
-    marginBottom: 15,
-  },
+  logoWatermark: { width: 60, height: 60, opacity: 0.2, marginBottom: 15 },
   placeholderText: {
     color: "#71717a",
     textAlign: "center",
@@ -386,7 +424,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     justifyContent: "center",
     alignItems: "center",
-    elevation: 4,
   },
   logoutButtonPressed: {
     backgroundColor: "#cc0000",

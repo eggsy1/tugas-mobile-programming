@@ -11,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  View,
 } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
@@ -26,6 +27,7 @@ export default function RegisterScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false); // State untuk Show/Hide
 
   const normalizedEmail = useMemo(() => email.trim().toLowerCase(), [email]);
 
@@ -122,14 +124,24 @@ export default function RegisterScreen() {
 
             <ThemedView style={styles.inputGroup}>
               <ThemedText style={styles.label}>Password</ThemedText>
-              <TextInput
-                value={password}
-                onChangeText={setPassword}
-                placeholder="Minimal 6 karakter"
-                placeholderTextColor="#71717a"
-                secureTextEntry
-                style={styles.input}
-              />
+              <View style={styles.passwordContainer}>
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Minimal 6 karakter"
+                  placeholderTextColor="#71717a"
+                  secureTextEntry={!showPassword} // Toggle filter bintang
+                  style={styles.passwordInput}
+                />
+                <Pressable
+                  onPress={() => setShowPassword(!showPassword)}
+                  style={styles.eyeButton}
+                >
+                  <ThemedText style={styles.eyeText}>
+                    {showPassword ? "HIDE" : "SHOW"}
+                  </ThemedText>
+                </Pressable>
+              </View>
             </ThemedView>
 
             {/* Tombol Daftar Merah */}
@@ -166,25 +178,14 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#000000",
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: "center",
-    padding: 30,
-  },
+  container: { flex: 1, backgroundColor: "#000000" },
+  scrollContent: { flexGrow: 1, justifyContent: "center", padding: 30 },
   header: {
     alignItems: "center",
     marginBottom: 40,
     backgroundColor: "transparent",
   },
-  logo: {
-    width: 120,
-    height: 120,
-    marginBottom: 10,
-  },
+  logo: { width: 120, height: 120, marginBottom: 10 },
   solidarityForever: {
     fontSize: 11,
     color: "#ff0000",
@@ -193,32 +194,16 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     marginBottom: 8,
   },
-  title: {
-    fontSize: 30,
-    fontWeight: "800",
-    color: "#f8fafc",
-    marginBottom: 8,
-  },
+  title: { fontSize: 30, fontWeight: "800", color: "#f8fafc", marginBottom: 8 },
   subtitle: {
     color: "#a1a1aa",
     fontSize: 14,
     textAlign: "center",
     lineHeight: 22,
   },
-  form: {
-    backgroundColor: "transparent",
-    gap: 20,
-  },
-  inputGroup: {
-    backgroundColor: "transparent",
-    gap: 8,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#e2e8f0",
-    marginLeft: 4,
-  },
+  form: { backgroundColor: "transparent", gap: 20 },
+  inputGroup: { backgroundColor: "transparent", gap: 8 },
+  label: { fontSize: 14, fontWeight: "600", color: "#e2e8f0", marginLeft: 4 },
   input: {
     height: 56,
     backgroundColor: "#09090b",
@@ -228,6 +213,32 @@ const styles = StyleSheet.create({
     fontSize: 16,
     borderWidth: 1,
     borderColor: "#27272a",
+  },
+  // Style Baru untuk Password Wrapper
+  passwordContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#09090b",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#27272a",
+    paddingRight: 16,
+  },
+  passwordInput: {
+    flex: 1,
+    height: 56,
+    color: "#fff",
+    paddingHorizontal: 16,
+    fontSize: 16,
+  },
+  eyeButton: {
+    padding: 4,
+  },
+  eyeText: {
+    color: "#ff0000",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1,
   },
   primaryButton: {
     backgroundColor: "#ff0000",
@@ -241,10 +252,7 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 8,
   },
-  buttonPressed: {
-    backgroundColor: "#cc0000",
-    transform: [{ scale: 0.98 }],
-  },
+  buttonPressed: { backgroundColor: "#cc0000", transform: [{ scale: 0.98 }] },
   buttonText: {
     color: "#fff",
     fontWeight: "800",
@@ -258,10 +266,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     backgroundColor: "transparent",
   },
-  footerText: {
-    color: "#a1a1aa",
-    fontSize: 14,
-  },
+  footerText: { color: "#a1a1aa", fontSize: 14 },
   linkTextBold: {
     color: "#ff0000",
     fontWeight: "700",
